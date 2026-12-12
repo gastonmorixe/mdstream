@@ -124,6 +124,18 @@ fn typescript_fences_fall_back_to_javascript_highlighting() {
     assert!(line.contains("\x1b[38;2;96;214;255mgreet"));
 }
 
+#[test]
+fn swift_fences_render_with_syntax_highlighting() {
+    let mut renderer = StreamingMarkdownRenderer::new(0, true, true);
+    renderer.render_line("```swift\n");
+    let line = renderer.render_line("guard let value: UInt64 = 1 else { return }\n");
+
+    assert!(line.contains("\x1b[38;2;255;97;172mguard"));
+    assert!(line.contains("\x1b[38;2;123;167;255mlet"));
+    assert!(line.contains("\x1b[38;2;123;167;255mUInt64"));
+    assert!(line.contains("\x1b[38;2;255;183;94m1"));
+}
+
 // ===========================================================================
 // Batch A: CommonMark fence-closer rules. A closing fence must use the SAME
 // fence character as the opener, be at least as long, be indented <=3 spaces,

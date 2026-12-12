@@ -67,7 +67,7 @@ pub(crate) struct SyntectAssets {
 impl SyntectAssets {
     fn load() -> Self {
         Self {
-            syntax_set: SyntaxSet::load_defaults_newlines(),
+            syntax_set: two_face::syntax::extra_newlines(),
             theme_set: load_theme_set(),
         }
     }
@@ -182,7 +182,8 @@ fn find_syntax(language: &str) -> &'static SyntaxReference {
 }
 
 fn normalize_syntax_token(language: &str) -> &str {
-    match language.trim().to_ascii_lowercase().as_str() {
+    let trimmed = language.trim();
+    match trimmed.to_ascii_lowercase().as_str() {
         "typescript" | "ts" | "mts" | "cts" | "tsx" => "javascript",
         // Syntect's `PHP` grammar starts in HTML mode and lexes PHP only after
         // an opening `<?php` / `<?` tag, so a mid-file slice or a diff hunk
@@ -190,7 +191,7 @@ fn normalize_syntax_token(language: &str) -> &str {
         // (scope `source.php`) that starts in PHP mode. `php-source` is the
         // stable client-facing token for it.
         "php-source" => "PHP Source",
-        _ => language,
+        _ => trimmed,
     }
 }
 
@@ -373,6 +374,19 @@ mod tests {
         );
         assert!(distinct_foregrounds(&source) >= 4, "{source:?}");
         assert_eq!(cased, source);
+    }
+
+    #[test]
+    fn swift_highlights_with_distinct_token_colors() {
+        let highlighter = RawCodeHighlighter::new(CodeTheme::Mdstream, false);
+        let code = "/// Remove all nodes.\nfunc removeAllExceptCurrent() {\n    let keepBatch = currentBatchIdentifier\n    Logger.trace(\"CMP\", \"keep batch=\\(keepBatch)\")\n}\n";
+
+        let ansi = highlighter.highlight("swift", code).unwrap();
+        let cased = highlighter.highlight(" Swift ", code).unwrap();
+
+        assert_eq!(strip_ansi(&ansi), code);
+        assert!(distinct_foregrounds(&ansi) >= 4, "{ansi:?}");
+        assert_eq!(cased, ansi);
     }
 
     #[test]

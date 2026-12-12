@@ -4,6 +4,14 @@ All notable changes to `mdstream` are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.10] - 2026-12-12
+
+### Added
+
+- Extended syntax highlighting via `two-face` (`0.5.3+bat-0.27.0`, `syntect-fancy` feature), replacing `SyntaxSet::load_defaults_newlines()` with `two_face::syntax::extra_newlines()`. Swift (`swift`) and other languages absent from syntect's default set (including Kotlin, TOML, Dockerfile, Zig, and Nix) now render with full token colors across Markdown code fences, `RawCodeHighlighter`, and all `--highlight-server` modes (`raw`, `diff-wash`, `unified-diff`).
+- Language tokens are now trimmed before syntax lookup in `normalize_syntax_token`, so padded tokens such as `" Swift "` resolve instead of falling back to plain text.
+- Regression tests for Swift syntax highlighting in `src/highlight.rs`, `tests/code_fences.rs`, and `tests/highlight_server.rs` (raw and `unified-diff` `bg-wash` modes).
+
 ## [0.3.9] - 2026-11-16
 
 ### Added

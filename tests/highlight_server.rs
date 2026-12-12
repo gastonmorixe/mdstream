@@ -147,3 +147,38 @@ fn multiline_request_keeps_lexical_state() {
     assert!(ansi.contains("\u{1b}[38;2;113;123;148m"));
     assert!(ansi.contains("\u{1b}[38;2;123;167;255m"));
 }
+
+#[test]
+fn highlights_swift_in_raw_and_unified_diff_modes() {
+    let mut server = Server::start(&[]);
+    server.read();
+
+    let code =
+        "/// Comment\nfunc greet() {\n    guard true else { return }\n    let msg = \"hi\"\n}\n";
+    let raw = server.request(json!({
+        "id": 30,
+        "language": "swift",
+        "code": code
+    }));
+    let raw_ansi = raw["ansi"].as_str().unwrap();
+    assert_eq!(strip_ansi(raw_ansi), code);
+    // Comment gray, storage blue (`func`/`let`), control keyword pink (`guard`/`else`/`return`), string green.
+    assert!(raw_ansi.contains("\u{1b}[38;2;113;123;148m"));
+    assert!(raw_ansi.contains("\u{1b}[38;2;123;167;255mfunc"));
+    assert!(raw_ansi.contains("\u{1b}[38;2;255;97;172mguard"));
+    assert!(raw_ansi.contains("\u{1b}[38;2;120;227;140m\""));
+
+    let diff = "--- a/Compositor.swift\n+++ b/Compositor.swift\n@@ -1,2 +1,2 @@\n-let old = 1\n+let next = 2\n";
+    let diff_resp = server.request(json!({
+        "id": 31,
+        "mode": "unified-diff",
+        "diffStyle": "bg-wash",
+        "language": "swift",
+        "code": diff
+    }));
+    let diff_ansi = diff_resp["ansi"].as_str().unwrap();
+    assert_eq!(strip_ansi(diff_ansi), diff);
+    assert!(diff_ansi.contains("\u{1b}[48;2;"));
+    assert!(diff_ansi.contains("\u{1b}[38;2;123;167;255mlet"));
+    assert!(diff_ansi.contains("\u{1b}[38;2;255;183;94m2"));
+}
