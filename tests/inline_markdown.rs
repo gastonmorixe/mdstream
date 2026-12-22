@@ -417,3 +417,26 @@ fn email_autolink_is_styled() {
     );
     assert!(raw.contains('\x1b'), "email autolink not styled: {raw:?}");
 }
+
+#[test]
+fn namespaced_tag_is_not_an_autolink() {
+    let line = "<ma::agent::policy>Current local time</ma::agent::policy>\n";
+    assert_eq!(render(line), line);
+}
+
+#[test]
+fn namespaced_tag_variants_stay_literal_while_uri_autolinks_still_style() {
+    for literal in ["<ma::emit::output/>\n", "<my-ns::tag>\n", "<std::string>\n"] {
+        assert_eq!(render(literal), literal, "tag was rewritten: {literal:?}");
+    }
+
+    for (input, expected) in [
+        ("<https://example.com>\n", "https://example.com\n"),
+        ("<mailto:a@b.test>\n", "mailto:a@b.test\n"),
+        ("<urn:isbn:0451450523>\n", "urn:isbn:0451450523\n"),
+    ] {
+        let raw = render(input);
+        assert_eq!(strip_ansi(&raw), expected, "autolink broken: {raw:?}");
+        assert!(raw.contains('\x1b'), "autolink not styled: {raw:?}");
+    }
+}

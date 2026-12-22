@@ -21,6 +21,60 @@ fn renders_code_fences_with_line_numbers() {
 }
 
 #[test]
+fn quoted_fences_keep_syntax_colors_and_literal_markers() {
+    let mut plain = StreamingMarkdownRenderer::new(0, true, true);
+    let mut quoted = StreamingMarkdownRenderer::new(0, true, true);
+    for line in ["```rust", "    let x = 42;", "> literal", "```"] {
+        let expected = plain.render_line(line);
+        let actual = quoted.render_line(&format!("> > {line}"));
+        assert!(strip_ansi(&actual).starts_with("  │ │ "));
+        assert!(actual.ends_with(&expected), "{actual:?}");
+    }
+    quoted.render_line("> ~~~python");
+    assert_eq!(quoted.render_line("outside"), plain.render_line("outside"));
+}
+
+#[test]
+fn quoted_fences_without_lang_or_line_numbers_keep_quote_prefix() {
+    let mut quoted = StreamingMarkdownRenderer::with_code_theme(
+        2,
+        false,
+        true,
+        CodeTheme::Base16OceanDark,
+        false,
+    );
+    let open = strip_ansi(&quoted.render_line("> ```\n"));
+    let blank = strip_ansi(&quoted.render_line(">\n"));
+    let body = strip_ansi(&quoted.render_line("> let x = 1;\n"));
+    let close = strip_ansi(&quoted.render_line("> ```\n"));
+
+    assert_eq!(open, "    │ ────────────────────────────────────────\n");
+    assert_eq!(blank, "    │   \n");
+    assert_eq!(body, "    │   let x = 1;\n");
+    assert_eq!(close, "    │ ────────────────────────────────────────\n");
+}
+
+#[test]
+fn quoted_fence_ends_when_quote_depth_drops_partially() {
+    let mut plain = StreamingMarkdownRenderer::new(0, true, true);
+    let mut quoted = StreamingMarkdownRenderer::new(0, true, true);
+
+    quoted.render_line("> > ```rust\n");
+    let code = strip_ansi(&quoted.render_line("> > let x = 1;\n"));
+    assert!(code.starts_with("  │ │   1  let x = 1;"), "{code:?}");
+
+    let shallower = quoted.render_line("> back to outer quote\n");
+    assert_eq!(shallower, plain.render_line("> back to outer quote\n"));
+
+    let next_open = strip_ansi(&quoted.render_line("```rust\n"));
+    let next_body = strip_ansi(&quoted.render_line("let y = 2;\n"));
+    let next_close = strip_ansi(&quoted.render_line("```\n"));
+    assert!(!next_open.contains('│'), "{next_open:?}");
+    assert!(next_body.starts_with("  1  let y = 2;"), "{next_body:?}");
+    assert_eq!(next_close, "────────────────────────────────────────\n");
+}
+
+#[test]
 fn can_disable_line_numbers() {
     let mut renderer = StreamingMarkdownRenderer::with_code_theme(
         0,

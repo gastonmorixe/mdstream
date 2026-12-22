@@ -4,6 +4,13 @@ All notable changes to `mdstream` are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.11] - 2026-12-22
+
+### Fixed
+
+- Fenced code blocks inside blockquotes (such as `> \`\`\`rust`, `> > \`\`\`rust`, and `> ~~~python`) now render as syntax-highlighted code blocks with blockquote `│` prefix bars on the frame, body, and closing lines. `split_blockquote_up_to` strips only up to the opener's quote depth so extra `>` markers inside the fence remain literal code, and lines with a shallower quote depth end the open code block cleanly before rendering. Regression tests in `tests/code_fences.rs`.
+- Namespaced XML-like tags such as `<ma::agent::policy>` and `<ma::emit::output/>` are no longer matched as CommonMark URI autolinks. `autolink_re` now requires the first character after `scheme:` not to be `:`, keeping `<ns::tag>` literal while preserving URI and email autolinks. Regression tests in `tests/inline_markdown.rs`.
+
 ## [0.3.10] - 2026-12-12
 
 ### Added

@@ -188,9 +188,11 @@ fn autolink_re() -> &'static Regex {
     // Any scheme:rest in angle brackets is a CommonMark autolink, plus bare
     // email autolinks `<addr@host>`. We render the inner text styled either
     // way. (Scheme must be a letter followed by letters/digits/+/-/.)
+    // Keep `<ns::tag>` literal: agent transcripts use it as an XML-like tag.
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"<([a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]+|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>").unwrap()
+        Regex::new(r"<([a-zA-Z][a-zA-Z0-9+.-]*:[^:>\s][^>\s]*|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>")
+            .unwrap()
     })
 }
 
@@ -236,12 +238,18 @@ fn lang_color(lang: &str) -> &'static str {
 }
 
 fn split_blockquote(line: &str) -> (usize, &str) {
+    split_blockquote_up_to(line, usize::MAX)
+}
+
+fn split_blockquote_up_to(line: &str, limit: usize) -> (usize, &str) {
     // Strip any leading whitespace (tabs, spaces, NBSP, ...) before the first
     // `>` to match Python `_split_blockquote` (mdstream.py:236, `\s*` prefix).
     let mut rest = line.trim_start_matches(char::is_whitespace);
     let mut depth = 0;
 
-    while let Some(after) = rest.strip_prefix('>') {
+    while depth < limit
+        && let Some(after) = rest.strip_prefix('>')
+    {
         depth += 1;
         rest = after.strip_prefix(' ').unwrap_or(after);
     }
@@ -1277,6 +1285,8 @@ pub struct StreamingMarkdownRenderer {
     /// and be at least this long (CommonMark 0.31.2 §4.5).
     code_fence_char: char,
     code_fence_len: usize,
+    code_quote_depth: usize,
+    code_prefix: String,
     code_line_num: usize,
     show_lineno: bool,
     code_theme: CodeTheme,
@@ -1405,6 +1415,8 @@ impl StreamingMarkdownRenderer {
             code_lang: String::new(),
             code_fence_char: '`',
             code_fence_len: 0,
+            code_quote_depth: 0,
+            code_prefix: String::new(),
             code_line_num: 0,
             show_lineno,
             code_theme,
@@ -1565,7 +1577,16 @@ impl StreamingMarkdownRenderer {
     }
 
     pub fn render_line(&mut self, line: &str) -> String {
-        let raw = line.trim_end_matches('\n');
+        let mut raw = line.trim_end_matches('\n');
+        if self.code_quote_depth > 0 {
+            // Extra markers belong to the code, not to a deeper quote.
+            let (depth, inner) = split_blockquote_up_to(raw, self.code_quote_depth);
+            if depth == self.code_quote_depth {
+                raw = inner;
+            } else {
+                self.end_code_block();
+            }
+        }
         // Outside code blocks, trailing whitespace is insignificant and a
         // trailing hard-break backslash (CommonMark 6.7) is dropped: mdstream
         // already emits each source line on its own terminal row, so the break
@@ -1919,10 +1940,13 @@ impl StreamingMarkdownRenderer {
     }
 
     fn render_noncode_line_without_table(&mut self, stripped: &str) -> String {
-        if let Some((indent, ch, len, info)) = parse_fence(stripped)
+        let (depth, inner) = split_blockquote(stripped);
+        if let Some((indent, ch, len, info)) = parse_fence(inner)
             && is_fence_opener(indent, ch, &info)
         {
             self.clear_list_state();
+            self.code_quote_depth = depth;
+            self.code_prefix = block_prefix(&self.pad, depth);
             return self.open_code_fence(ch, len, &info);
         }
 
@@ -2003,7 +2027,7 @@ impl StreamingMarkdownRenderer {
         if self.code_lang.is_empty() {
             return format!(
                 "{}{}{}{}\n",
-                self.pad,
+                self.code_prefix,
                 DIM,
                 "─".repeat(CODE_FRAME_WIDTH),
                 RESET
@@ -2017,7 +2041,7 @@ impl StreamingMarkdownRenderer {
             .max(1);
         format!(
             "{}{}──{}{}{}{}\n",
-            self.pad,
+            self.code_prefix,
             DIM,
             label,
             DIM,
@@ -2026,15 +2050,20 @@ impl StreamingMarkdownRenderer {
         )
     }
 
-    fn close_code_fence(&mut self) -> String {
+    fn end_code_block(&mut self) {
         self.in_code_block = false;
+        self.code_quote_depth = 0;
         self.code_lang.clear();
         self.code_fence_len = 0;
         self.code_line_num = 0;
         self.code_highlighter = None;
+    }
+
+    fn close_code_fence(&mut self) -> String {
+        self.end_code_block();
         format!(
             "{}{}{}{}\n",
-            self.pad,
+            self.code_prefix,
             DIM,
             "─".repeat(CODE_FRAME_WIDTH),
             RESET
@@ -2078,7 +2107,7 @@ impl StreamingMarkdownRenderer {
         if self.show_lineno {
             return format!(
                 "{}{}{:>3}  {}{}{}\n",
-                self.pad,
+                self.code_prefix,
                 DIM,
                 self.code_line_num,
                 RESET,
@@ -2089,7 +2118,7 @@ impl StreamingMarkdownRenderer {
 
         format!(
             "{}  {}{}\n",
-            self.pad,
+            self.code_prefix,
             escaped.trim_end_matches('\n'),
             RESET
         )
